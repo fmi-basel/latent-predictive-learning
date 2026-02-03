@@ -188,8 +188,8 @@ def run_eval(data_module, model_type, path, last_layer_only=False, encoder='vgg'
     return test_readout_acc, top_5_acc, participation_ratios, mean_acts
 
 def return_lep_acc(train_dataloader, test_dataloader, repr_dim, num_classes=10):
-    linear_evaluator = LogisticRegression(repr_dim, num_classes, learning_rate=1e-3, checkpoint_callback=False).to('cuda')
-    readout_trainer = pl.Trainer(gpus=1, max_epochs=20, checkpoint_callback=False)
+    linear_evaluator = LogisticRegression(repr_dim, num_classes, learning_rate=1e-3).to('cuda')
+    readout_trainer = pl.Trainer(accelerator="gpu", devices=1, max_epochs=20, enable_checkpointing=False, logger=False)
     readout_trainer.fit(linear_evaluator, train_dataloader)
     accuracy = 0.
     top_5 = 0.
@@ -278,18 +278,18 @@ def cli_main():
     if args.dataset == 'cifar10':
         data_module = CIFAR10DataModule.from_argparse_args(args, data_dir=data_dir)
         normalization = cifar10_normalization()
-        (c, h, w) = data_module.size()
+        (c, h, w) = (3, 32, 32)  # CIFAR-10 size
     elif args.dataset == 'stl10':
         data_module = STL10DataModule.from_argparse_args(args, data_dir=data_dir)
         normalization = stl10_normalization()
         data_module.val_dataloader = data_module.train_dataloader_labeled
-        (c, h, w) = data_module.size()
+        (c, h, w) = (3, 96, 96)  # STL-10 size
         if args.downsample_images:
             h = 32
     elif args.dataset == 'imagenet2012':
         data_module = ImagenetDataModule.from_argparse_args(args, data_dir=data_dir, image_size=196)
         normalization = imagenet_normalization()
-        (c, h, w) = data_module.size()
+        (c, h, w) = (3, 196, 196)  # ImageNet size
     elif args.dataset == 'shapes3d':
         data_module = Shapes3DDataModule.from_argparse_args(args, data_dir=data_dir)
         (c, h, w) = (3, 64, 64)
