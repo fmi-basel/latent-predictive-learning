@@ -1,6 +1,6 @@
 import torch.nn as nn
 
-from models.encoders import VGG11Encoder, AlexNetEncoder
+from models.encoders import VGG11Encoder, AlexNetEncoder, GreedyResNet18Encoder
 from models.resnets import resnet50
 
 
@@ -23,6 +23,14 @@ class LPLNet(nn.Module):
             self.encoder = resnet50(pretrained=pretrained)
             self.pooler = nn.AdaptiveAvgPool2d((1, 1))
             self.feature_size = 2048
+        elif encoder == 'greedy_resnet18':
+            self.encoder = GreedyResNet18Encoder(train_end_to_end=train_end_to_end,
+                                    projector_mlp=projector_mlp,
+                                    hidden_layer_size=mlp_hidden_size,
+                                    projection_size=projection_size,
+                                    base_image_size=base_image_size,
+                                    no_biases=no_biases)
+            self.feature_size = 512  # ResNet18 final width
         elif encoder == 'alexnet':
             self.encoder = AlexNetEncoder(train_end_to_end=train_end_to_end,
                                     projector_mlp=projector_mlp,
