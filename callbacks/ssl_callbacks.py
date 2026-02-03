@@ -109,7 +109,10 @@ class SSLEvalCallback(Callback):
         dataset = TensorDataset(representations, self.labels)
         train_dataloader = DataLoader(dataset, batch_size=512)
         self.reinitialize_linear_evaluator(pl_module)
-        readout_trainer = pl.Trainer(gpus=trainer.gpus, max_epochs=self.num_epochs, enable_checkpointing=False, logger=False)
+        # Use compatible accelerator/devices for pytorch-lightning 1.9.5+
+        num_devices = trainer.num_devices if hasattr(trainer, 'num_devices') else 1
+        accelerator = "gpu" if num_devices > 0 and torch.cuda.is_available() else "cpu"
+        readout_trainer = pl.Trainer(accelerator=accelerator, devices=1, max_epochs=self.num_epochs, enable_checkpointing=False, logger=False)
         readout_trainer.fit(self.linear_evaluator, train_dataloader)
         self.linear_evaluator.to(pl_module.device)
 

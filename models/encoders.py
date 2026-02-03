@@ -234,3 +234,75 @@ class AlexNetEncoder(nn.Module):
             feature_maps.append(x)
         
         return x_pooled, feature_maps, z
+
+
+class GreedyResNet18Encoder(nn.Module):
+    """
+    A ResNet-18 wrapper that supports Greedy (Layer-Local) Learning.
+    It treats each ResNet 'Stage' (layer1, layer2...) as a local block.
+    Skip connections exist INSIDE stages, but greedy learning works BETWEEN stages.
+    """
+    def __init__(self, train_end_to_end=False, projector_mlp=False, projection_size=256, hidden_layer_size=2048, base_image_size=32, no_biases=False):
+        super().__init__()
+        
+        from models.resnets import resnet18
+        
+        # Load standard ResNet18
+        backbone = resnet18(pretrained=False)
+        
+        self.layer_local = not train_end_to_end
+        
+        # We split ResNet18 into 5 logical blocks for greedy training:
+        # Block 0: Conv1 + BN + ReLU + MaxPool
+        # Block 1: Layer1 (BasicBlocks)
+        # Block 2: Layer2
+        # Block 3: Layer3
+        # Block 4: Layer4
+        
+        self.blocks = nn.ModuleList([
+            nn.Sequential(backbone.conv1, backbone.bn1, backbone.relu, backbone.maxpool),
+            backbone.layer1,
+            backbone.layer2,
+            backbone.layer3,
+            backbone.layer4
+        ])
+        
+        # Channel sizes output by each block
+        self.channel_sizes = [64, 64, 128, 256, 512]
+        
+        # Projectors for LPL loss
+        self.projectors = nn.ModuleList([])
+        self.pooler = nn.AdaptiveAvgPool2d((1, 1))
+        
+        for i, out_channels in enumerate(self.channel_sizes):
+            # If layer-local, we need a projector at every block. 
+            # If end-to-end, only at the final block.
+            if projector_mlp and (self.layer_local or i == 4):
+                proj = MLP(input_dim=out_channels, hidden_dim=hidden_layer_size, output_dim=projection_size, no_biases=no_biases)
+            else:
+                proj = nn.Identity()
+            self.projectors.append(proj)
+
+    def forward(self, x):
+        z = []
+        feature_maps = []
+        
+        for i, block in enumerate(self.blocks):
+            x = block(x)
+            
+            if self.layer_local:
+                # GAP -> Flatten -> Project -> Loss
+                x_pooled = self.pooler(x).view(x.size(0), -1)
+                z.append(self.projectors[i](x_pooled))
+                feature_maps.append(x)
+                
+                # important: Detach gradient so Block i+1 doesn't update Block i
+                x = x.detach()
+        
+        # Final output handling
+        x_pooled = self.pooler(x).view(x.size(0), -1)
+        if not self.layer_local:
+            z.append(self.projectors[-1](x_pooled))
+            feature_maps.append(x)
+            
+        return x_pooled, feature_maps, z

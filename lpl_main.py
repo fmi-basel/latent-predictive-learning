@@ -62,7 +62,7 @@ def cli_main():
     parser.add_argument('--verbose_printing', action='store_true')
 
     # Model options
-    parser.add_argument('--encoder', type=str, choices=['vgg', 'resnet', 'alexnet'], default='vgg')
+    parser.add_argument('--encoder', type=str, choices=['vgg', 'resnet', 'alexnet', 'greedy_resnet18'], default='vgg')
     parser.add_argument('--pretrained', action='store_true')
     parser.add_argument('--train_with_supervision', action='store_true')
     parser.add_argument('--use_negative_samples', action='store_true')
@@ -104,7 +104,7 @@ def cli_main():
     if args.dataset == 'cifar10':
         data_module = CIFAR10DataModule.from_argparse_args(args, data_dir=data_dir)
         normalization = cifar10_normalization()
-        (c, h, w) = data_module.size()
+        (c, h, w) = (3, 32, 32)  # CIFAR-10 size
 
     elif args.dataset == 'stl10':
         data_module = STL10DataModule.from_argparse_args(args, data_dir=data_dir)
@@ -114,14 +114,14 @@ def cli_main():
         else:
             data_module.train_dataloader = data_module.train_dataloader
         data_module.val_dataloader = data_module.train_dataloader_labeled
-        (c, h, w) = data_module.size()
+        (c, h, w) = (3, 96, 96)  # STL-10 size
         if args.downsample_images:
             h = 32
 
     elif args.dataset == 'imagenet2012':
         data_module = ImagenetDataModule.from_argparse_args(args, data_dir=data_dir, image_size=196)
         normalization = imagenet_normalization()
-        (c, h, w) = data_module.size()
+        (c, h, w) = (3, 196, 196)  # ImageNet size
 
     elif args.dataset == 'shapes3d':
         data_module = Shapes3DDataModule.from_argparse_args(args, data_dir=data_dir)
@@ -165,10 +165,11 @@ def cli_main():
 
     trainer = pl.Trainer(
         max_epochs=args.max_epochs,
-        max_steps=None if args.max_steps == -1 else args.max_steps,
-        gpus=args.gpus,
+        max_steps=-1 if args.max_steps is None or args.max_steps == -1 else args.max_steps,
+        accelerator="gpu" if args.gpus > 0 else "cpu",
+        devices=args.gpus if args.gpus > 0 else 1,
         num_nodes=args.num_nodes,
-        accelerator="ddp" if args.gpus > 1 else None,
+        strategy="ddp" if args.gpus > 1 else "auto",
         sync_batchnorm=True if args.gpus > 1 else False,
         callbacks=callbacks,
         logger=tensorboard_logger,

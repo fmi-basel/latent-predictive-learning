@@ -60,7 +60,7 @@ class LPL(pl.LightningModule):
         self.save_hyperparameters()
 
         if encoder == 'resnet':
-            assert train_end_to_end, "Layer-local training currently not supported for resnet architectures"
+            assert train_end_to_end, "Layer-local training currently not supported for standard resnet architecture (use 'greedy_resnet18' instead)"
 
         self.network = LPLNet(encoder, pretrained, train_end_to_end, use_projector_mlp, projection_size, mlp_hidden_size, base_image_size=base_image_size, no_biases=no_biases)
         self.pooler = nn.AdaptiveAvgPool2d((1, 1))
